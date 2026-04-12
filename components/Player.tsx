@@ -21,8 +21,12 @@ export default function Player({ video, onEnded, onError }: PlayerProps) {
   // Listen for YouTube iframe API messages (video ended, errors, etc.)
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      // Only handle messages from YouTube
-      if (!event.origin.includes("youtube.com")) return;
+      // Only handle messages from YouTube's exact origins
+      const allowedOrigins = [
+        "https://www.youtube.com",
+        "https://youtube.com",
+      ];
+      if (!allowedOrigins.includes(event.origin)) return;
 
       try {
         const data =

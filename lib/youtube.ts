@@ -90,10 +90,10 @@ export function parseSearchResults(data: YouTubeSearchResponse): VideoItem[] {
 /** Simple HTML entity decoder for titles returned by the API */
 function decodeHTMLEntities(text: string): string {
   return text
-    .replace(/&amp;/g, "&")
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&apos;/g, "'");
+    .replace(/&amp;/g, "&");
 }
