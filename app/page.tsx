@@ -1,23 +1,27 @@
-"use client";
+'use client';
 
-import { useState, useCallback, useEffect } from "react";
-import SearchBar from "@/components/SearchBar";
-import VideoList from "@/components/VideoList";
-import Player from "@/components/Player";
-import Playlist from "@/components/Playlist";
-import type { VideoItem } from "@/lib/youtube";
+import { useState, useCallback, useEffect } from 'react';
+import SearchBar from '@/components/SearchBar';
+import VideoList from '@/components/VideoList';
+import Player from '@/components/Player';
+import Playlist from '@/components/Playlist';
+import type { VideoItem } from '@/lib/youtube';
 
-const PLAYLIST_KEY = "trackconsole_playlist";
+const PLAYLIST_KEY = 'trackconsole_playlist';
 
-type Tab = "results" | "playlist";
+type Tab = 'results' | 'playlist';
 
 export default function HomePage() {
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [currentVideo, setCurrentVideo] = useState<VideoItem | null>(null);
   const [playlist, setPlaylist] = useState<VideoItem[]>([]);
+  const [isPlayerPlaying, setIsPlayerPlaying] = useState(false);
+  const [volume, setVolume] = useState(60);
+  const [shuffle, setShuffle] = useState(false);
+  const [loop, setLoop] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("results");
+  const [tab, setTab] = useState<Tab>('results');
 
   // Load playlist from localStorage on mount
   useEffect(() => {
@@ -42,29 +46,27 @@ export default function HomePage() {
   const handleSearch = useCallback(async (query: string) => {
     setIsLoading(true);
     setError(null);
-    setTab("results");
+    setTab('results');
 
     try {
-      const res = await fetch(
-        `/api/search?q=${encodeURIComponent(query)}`
-      );
+      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error ?? "Failed to fetch results.");
+        setError(data.error ?? 'Failed to fetch results.');
         setVideos([]);
         return;
       }
 
       if (!data.videos || data.videos.length === 0) {
-        setError("No results found. Try a different search.");
+        setError('No results found. Try a different search.');
         setVideos([]);
         return;
       }
 
       setVideos(data.videos as VideoItem[]);
     } catch {
-      setError("Network error. Please check your connection.");
+      setError('Network error. Please check your connection.');
       setVideos([]);
     } finally {
       setIsLoading(false);
@@ -75,19 +77,67 @@ export default function HomePage() {
   const getCurrentQueue = useCallback((): VideoItem[] => {
     // If we're showing playlist tab or the current video is from the playlist,
     // use the playlist as queue; otherwise use search results.
-    return tab === "playlist" && playlist.length > 0 ? playlist : videos;
+    return tab === 'playlist' && playlist.length > 0 ? playlist : videos;
   }, [tab, playlist, videos]);
 
   const playNextVideo = useCallback(() => {
     const queue = getCurrentQueue();
     if (!currentVideo || queue.length === 0) return;
+
+    if (loop) {
+      const iframe = document.querySelector<HTMLIFrameElement>(
+        "iframe[src*='youtube.com']",
+      );
+      if (iframe?.contentWindow) {
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'seekTo', args: [0, true] }),
+          'https://www.youtube.com',
+        );
+        iframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+          'https://www.youtube.com',
+        );
+        setIsPlayerPlaying(true);
+      }
+      return;
+    }
+
     const idx = queue.findIndex((v) => v.id === currentVideo.id);
-    const next = queue[idx + 1] ?? queue[0]; // wrap around
+    let next: VideoItem;
+
+    if (shuffle && queue.length > 1) {
+      const candidates = queue.filter((v) => v.id !== currentVideo.id);
+      next = candidates[Math.floor(Math.random() * candidates.length)];
+    } else {
+      next = queue[idx + 1] ?? queue[0]; // wrap around
+    }
+
     setCurrentVideo(next);
-  }, [currentVideo, getCurrentQueue]);
+    setIsPlayerPlaying(true);
+  }, [currentVideo, getCurrentQueue, loop, shuffle]);
+
+  const playPreviousVideo = useCallback(() => {
+    const queue = getCurrentQueue();
+    if (!currentVideo || queue.length === 0) return;
+    const idx = queue.findIndex((v) => v.id === currentVideo.id);
+
+    if (shuffle && queue.length > 1) {
+      const candidates = queue.filter((v) => v.id !== currentVideo.id);
+      const previous =
+        candidates[Math.floor(Math.random() * candidates.length)];
+      setCurrentVideo(previous);
+      setIsPlayerPlaying(true);
+      return;
+    }
+
+    const previous = queue[idx - 1] ?? queue[queue.length - 1];
+    setCurrentVideo(previous);
+    setIsPlayerPlaying(true);
+  }, [currentVideo, getCurrentQueue, shuffle]);
 
   const handleVideoSelect = (video: VideoItem) => {
     setCurrentVideo(video);
+    setIsPlayerPlaying(true);
   };
 
   // ── Playlist helpers ─────────────────────────────────────────────────────────
@@ -111,28 +161,29 @@ export default function HomePage() {
     const handleKey = (e: KeyboardEvent) => {
       // Avoid interfering with text input
       if (
-        document.activeElement?.tagName === "INPUT" ||
-        document.activeElement?.tagName === "TEXTAREA"
+        document.activeElement?.tagName === 'INPUT' ||
+        document.activeElement?.tagName === 'TEXTAREA'
       )
         return;
 
-      if (e.code === "Space") {
+      if (e.code === 'Space') {
         e.preventDefault();
         // Toggle play/pause via YouTube iframe postMessage
         const iframe = document.querySelector<HTMLIFrameElement>(
-          "iframe[src*='youtube.com']"
+          "iframe[src*='youtube.com']",
         );
         if (!iframe?.contentWindow) return;
-        // We use the YouTube IFrame Player API command channel
+        const command = isPlayerPlaying ? 'pauseVideo' : 'playVideo';
         iframe.contentWindow.postMessage(
-          JSON.stringify({ event: "command", func: "togglePlay", args: [] }),
-          "https://www.youtube.com"
+          JSON.stringify({ event: 'command', func: command, args: [] }),
+          'https://www.youtube.com',
         );
+        setIsPlayerPlaying((prev) => !prev);
       }
     };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, []);
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isPlayerPlaying]);
 
   return (
     <div className="min-h-screen bg-[#0f0f0f] text-gray-100">
@@ -168,8 +219,8 @@ export default function HomePage() {
           {/* Tabs */}
           <div className="flex items-center gap-1 border-b border-gray-800 pb-1">
             <TabButton
-              active={tab === "results"}
-              onClick={() => setTab("results")}
+              active={tab === 'results'}
+              onClick={() => setTab('results')}
             >
               Results
               {videos.length > 0 && (
@@ -179,8 +230,8 @@ export default function HomePage() {
               )}
             </TabButton>
             <TabButton
-              active={tab === "playlist"}
-              onClick={() => setTab("playlist")}
+              active={tab === 'playlist'}
+              onClick={() => setTab('playlist')}
             >
               Playlist
               {playlist.length > 0 && (
@@ -192,7 +243,7 @@ export default function HomePage() {
           </div>
 
           {/* Error message */}
-          {error && tab === "results" && (
+          {error && tab === 'results' && (
             <div className="flex items-center gap-2 bg-red-900/20 border border-red-700/30 text-red-400 text-sm px-4 py-3 rounded-lg">
               <svg
                 className="w-4 h-4 shrink-0"
@@ -212,7 +263,7 @@ export default function HomePage() {
           )}
 
           {/* Content */}
-          {tab === "results" ? (
+          {tab === 'results' ? (
             isLoading ? (
               <LoadingSkeletons />
             ) : (
@@ -246,16 +297,78 @@ export default function HomePage() {
               video={currentVideo}
               onEnded={playNextVideo}
               onError={playNextVideo}
+              onPlayStateChange={setIsPlayerPlaying}
+              volume={volume}
             />
           </div>
+
+          {currentVideo && (
+            <div className="bg-[#1a1a1a] border border-gray-800 rounded-xl p-4 space-y-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                Controls
+              </h3>
+
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  onClick={playPreviousVideo}
+                  className="px-3 py-1.5 text-xs rounded bg-gray-800 text-gray-300 hover:bg-gray-700"
+                >
+                  Prev
+                </button>
+                <button
+                  onClick={playNextVideo}
+                  className="px-3 py-1.5 text-xs rounded bg-gray-800 text-gray-300 hover:bg-gray-700"
+                >
+                  Next
+                </button>
+                <button
+                  onClick={() => setShuffle((prev) => !prev)}
+                  className={`px-3 py-1.5 text-xs rounded transition-colors ${
+                    shuffle
+                      ? 'bg-red-600/20 border border-red-500/40 text-red-300'
+                      : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+                  }`}
+                >
+                  Shuffle
+                </button>
+                <button
+                  onClick={() => setLoop((prev) => !prev)}
+                  className={`px-3 py-1.5 text-xs rounded transition-colors ${
+                    loop
+                      ? 'bg-red-600/20 border border-red-500/40 text-red-300'
+                      : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+                  }`}
+                >
+                  Loop
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs text-gray-500">
+                  <span>Volume</span>
+                  <span>{volume}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={volume}
+                  onChange={(e) => setVolume(Number(e.target.value))}
+                  className="w-full accent-red-500"
+                  aria-label="Volume"
+                />
+              </div>
+            </div>
+          )}
 
           {/* Keyboard shortcut hint */}
           {currentVideo && (
             <p className="text-xs text-gray-700 text-center">
-              Press{" "}
+              Press{' '}
               <kbd className="bg-gray-800 px-1 py-0.5 rounded text-gray-400">
                 Space
-              </kbd>{" "}
+              </kbd>{' '}
               to pause · click ★ to save
             </p>
           )}
@@ -281,8 +394,8 @@ function TabButton({
       onClick={onClick}
       className={`px-4 py-1.5 text-sm rounded-t transition-colors ${
         active
-          ? "text-gray-100 border-b-2 border-red-500"
-          : "text-gray-500 hover:text-gray-300"
+          ? 'text-gray-100 border-b-2 border-red-500'
+          : 'text-gray-500 hover:text-gray-300'
       }`}
     >
       {children}

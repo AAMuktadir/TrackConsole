@@ -1,58 +1,103 @@
-"use client";
+'use client';
 
-import { useEffect, useRef, useState } from "react";
-import type { VideoItem } from "@/lib/youtube";
+import { useEffect, useRef, useState } from 'react';
+import type { VideoItem } from '@/lib/youtube';
 
 interface PlayerProps {
   video: VideoItem | null;
   onEnded: () => void;
   onError: () => void;
+  onPlayStateChange?: (isPlaying: boolean) => void;
+  volume?: number;
 }
 
-export default function Player({ video, onEnded, onError }: PlayerProps) {
+export default function Player({
+  video,
+  onEnded,
+  onError,
+  onPlayStateChange,
+  volume = 60,
+}: PlayerProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const skipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [embedError, setEmbedError] = useState(false);
 
   // Reset error state whenever the video changes
   useEffect(() => {
     setEmbedError(false);
-  }, [video?.id]);
+    onPlayStateChange?.(Boolean(video));
+  }, [video, onPlayStateChange]);
+
+  useEffect(() => {
+    if (!video) return;
+    const frameWindow = iframeRef.current?.contentWindow;
+    if (!frameWindow) return;
+
+    frameWindow.postMessage(
+      JSON.stringify({ event: 'command', func: 'setVolume', args: [volume] }),
+      'https://www.youtube.com',
+    );
+
+    frameWindow.postMessage(
+      JSON.stringify({
+        event: 'command',
+        func: volume === 0 ? 'mute' : 'unMute',
+        args: [],
+      }),
+      'https://www.youtube.com',
+    );
+  }, [volume, video]);
+
+  useEffect(() => {
+    return () => {
+      if (skipTimerRef.current) {
+        clearTimeout(skipTimerRef.current);
+      }
+    };
+  }, []);
 
   // Listen for YouTube iframe API messages (video ended, errors, etc.)
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       // Only handle messages from YouTube's exact origins
-      const allowedOrigins = [
-        "https://www.youtube.com",
-        "https://youtube.com",
-      ];
+      const allowedOrigins = ['https://www.youtube.com', 'https://youtube.com'];
       if (!allowedOrigins.includes(event.origin)) return;
 
       try {
         const data =
-          typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+          typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
 
-        if (data?.event === "onStateChange") {
+        if (data?.event === 'onStateChange') {
           // YT.PlayerState.ENDED = 0
           if (data.info === 0) {
+            onPlayStateChange?.(false);
             onEnded();
+          }
+          // YT.PlayerState.PLAYING = 1
+          if (data.info === 1) {
+            onPlayStateChange?.(true);
+          }
+          // YT.PlayerState.PAUSED = 2
+          if (data.info === 2) {
+            onPlayStateChange?.(false);
           }
         }
 
-        if (data?.event === "onError") {
-          console.warn("YouTube player error:", data.info);
+        if (data?.event === 'onError') {
+          console.warn('YouTube player error:', data.info);
           setEmbedError(true);
           // Skip after a short delay to allow UI to show the error briefly
-          setTimeout(onError, 1500);
+          if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
+          skipTimerRef.current = setTimeout(onError, 1500);
         }
       } catch {
         // ignore non-JSON messages
       }
     };
 
-    window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, [onEnded, onError]);
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [onEnded, onError, onPlayStateChange]);
 
   if (!video) {
     return (
@@ -77,7 +122,7 @@ export default function Player({ video, onEnded, onError }: PlayerProps) {
 
   // Build embed URL with autoplay + enablejsapi so we get postMessage events
   const embedUrl = `https://www.youtube.com/embed/${video.id}?autoplay=1&enablejsapi=1&origin=${
-    typeof window !== "undefined" ? window.location.origin : ""
+    typeof window !== 'undefined' ? window.location.origin : ''
   }&rel=0&modestbranding=1`;
 
   return (
@@ -119,9 +164,41 @@ export default function Player({ video, onEnded, onError }: PlayerProps) {
             allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
             className="absolute inset-0 w-full h-full border-0"
+            onLoad={() => {
+              const frameWindow = iframeRef.current?.contentWindow;
+              if (!frameWindow) return;
+
+              frameWindow.postMessage(
+                JSON.stringify({
+                  event: 'command',
+                  func: 'addEventListener',
+                  args: ['onStateChange'],
+                }),
+                'https://www.youtube.com',
+              );
+
+              frameWindow.postMessage(
+                JSON.stringify({
+                  event: 'command',
+                  func: 'addEventListener',
+                  args: ['onError'],
+                }),
+                'https://www.youtube.com',
+              );
+
+              frameWindow.postMessage(
+                JSON.stringify({
+                  event: 'command',
+                  func: 'setVolume',
+                  args: [volume],
+                }),
+                'https://www.youtube.com',
+              );
+            }}
             onError={() => {
               setEmbedError(true);
-              setTimeout(onError, 1500);
+              if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
+              skipTimerRef.current = setTimeout(onError, 1500);
             }}
           />
         </div>
