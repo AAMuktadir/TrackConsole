@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from 'react';
 
 interface SearchBarProps {
   onSearch: (query: string) => void;
@@ -8,15 +8,16 @@ interface SearchBarProps {
 }
 
 const MAX_RECENT = 5;
-const STORAGE_KEY = "trackconsole_recent_searches";
+const STORAGE_KEY = 'trackconsole_recent_searches';
 const DEBOUNCE_MS = 400;
 
 export default function SearchBar({ onSearch, isLoading }: SearchBarProps) {
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState('');
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [showRecent, setShowRecent] = useState(false);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastSubmittedRef = useRef('');
 
   // Load recent searches from localStorage on mount
   useEffect(() => {
@@ -26,6 +27,12 @@ export default function SearchBar({ onSearch, isLoading }: SearchBarProps) {
     } catch {
       // ignore parse errors
     }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    };
   }, []);
 
   const saveSearch = useCallback(
@@ -43,19 +50,21 @@ export default function SearchBar({ onSearch, isLoading }: SearchBarProps) {
         // ignore storage errors
       }
     },
-    [recentSearches]
+    [recentSearches],
   );
 
   const handleSubmit = useCallback(
     (query: string) => {
-      const trimmed = query.trim();
-      if (!trimmed) return;
+      const trimmed = query.trim().replace(/\s+/g, ' ');
+      if (trimmed.length < 2) return;
+      if (trimmed === lastSubmittedRef.current) return;
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      lastSubmittedRef.current = trimmed;
       saveSearch(trimmed);
       onSearch(trimmed);
       setShowRecent(false);
     },
-    [onSearch, saveSearch]
+    [onSearch, saveSearch],
   );
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -63,7 +72,7 @@ export default function SearchBar({ onSearch, isLoading }: SearchBarProps) {
     setValue(v);
     // Debounced live search
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    if (v.trim()) {
+    if (v.trim().length >= 2) {
       debounceTimer.current = setTimeout(() => {
         handleSubmit(v);
       }, DEBOUNCE_MS);
@@ -71,15 +80,16 @@ export default function SearchBar({ onSearch, isLoading }: SearchBarProps) {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
+    if (e.key === 'Enter') {
       handleSubmit(value);
-    } else if (e.key === "Escape") {
+    } else if (e.key === 'Escape') {
       setShowRecent(false);
     }
   };
 
   const handleRecentClick = (query: string) => {
     setValue(query);
+    lastSubmittedRef.current = '';
     handleSubmit(query);
   };
 
@@ -150,7 +160,10 @@ export default function SearchBar({ onSearch, isLoading }: SearchBarProps) {
         {/* Clear button */}
         {value && !isLoading && (
           <button
-            onClick={() => setValue("")}
+            onClick={() => {
+              setValue('');
+              lastSubmittedRef.current = '';
+            }}
             className="text-gray-500 hover:text-gray-300"
             aria-label="Clear search"
           >
