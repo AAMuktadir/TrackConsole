@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "TrackConsole – YouTube Music Lite",
+  title: "TrackConsole – Multi-Source Music Player",
   description:
-    "A minimal, office-safe music player powered by YouTube Data API.",
+    "Audio-first music search and player powered by YouTube, Deezer, and Jamendo.",
 };
 
 export default function RootLayout({
