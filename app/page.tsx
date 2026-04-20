@@ -2,19 +2,19 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import SearchBar from '@/components/SearchBar';
-import VideoList from '@/components/VideoList';
-import Player from '@/components/Player';
+import TrackList from '@/components/TrackList';
+import AudioPlayer from '@/components/AudioPlayer';
 import Playlist from '@/components/Playlist';
-import type { VideoItem } from '@/lib/youtube';
+import type { MusicTrack } from '@/lib/providers/types';
 
 const PLAYLIST_KEY = 'trackconsole_playlist';
 
 type Tab = 'results' | 'playlist';
 
 export default function HomePage() {
-  const [videos, setVideos] = useState<VideoItem[]>([]);
-  const [currentVideo, setCurrentVideo] = useState<VideoItem | null>(null);
-  const [playlist, setPlaylist] = useState<VideoItem[]>([]);
+  const [tracks, setTracks] = useState<MusicTrack[]>([]);
+  const [currentTrack, setCurrentTrack] = useState<MusicTrack | null>(null);
+  const [playlist, setPlaylist] = useState<MusicTrack[]>([]);
   const [isPlayerPlaying, setIsPlayerPlaying] = useState(false);
   const [volume, setVolume] = useState(60);
   const [shuffle, setShuffle] = useState(false);
@@ -27,7 +27,7 @@ export default function HomePage() {
   useEffect(() => {
     try {
       const stored = localStorage.getItem(PLAYLIST_KEY);
-      if (stored) setPlaylist(JSON.parse(stored) as VideoItem[]);
+      if (stored) setPlaylist(JSON.parse(stored) as MusicTrack[]);
     } catch {
       // ignore
     }
@@ -54,112 +54,110 @@ export default function HomePage() {
 
       if (!res.ok) {
         setError(data.error ?? 'Failed to fetch results.');
-        setVideos([]);
+        setTracks([]);
         return;
       }
 
-      if (!data.videos || data.videos.length === 0) {
+      if (!data.tracks || data.tracks.length === 0) {
         setError('No results found. Try a different search.');
-        setVideos([]);
+        setTracks([]);
         return;
       }
 
-      setVideos(data.videos as VideoItem[]);
+      setTracks(data.tracks as MusicTrack[]);
     } catch {
       setError('Network error. Please check your connection.');
-      setVideos([]);
+      setTracks([]);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   // ── Playback helpers ─────────────────────────────────────────────────────────
-  const getCurrentQueue = useCallback((): VideoItem[] => {
-    // If we're showing playlist tab or the current video is from the playlist,
-    // use the playlist as queue; otherwise use search results.
-    return tab === 'playlist' && playlist.length > 0 ? playlist : videos;
-  }, [tab, playlist, videos]);
+  const getCurrentQueue = useCallback((): MusicTrack[] => {
+    return tab === 'playlist' && playlist.length > 0 ? playlist : tracks;
+  }, [tab, playlist, tracks]);
 
-  const playNextVideo = useCallback(() => {
+  const playNextTrack = useCallback(() => {
     const queue = getCurrentQueue();
-    if (!currentVideo || queue.length === 0) return;
+    if (!currentTrack || queue.length === 0) return;
 
     if (loop) {
-      const iframe = document.querySelector<HTMLIFrameElement>(
-        "iframe[src*='youtube.com']",
-      );
-      if (iframe?.contentWindow) {
-        iframe.contentWindow.postMessage(
-          JSON.stringify({ event: 'command', func: 'seekTo', args: [0, true] }),
-          'https://www.youtube.com',
+      // For YouTube, seek back to 0; for HTML5 audio, restart via key change trick
+      if (currentTrack.source === 'youtube') {
+        const iframe = document.querySelector<HTMLIFrameElement>(
+          "iframe[src*='youtube.com']",
         );
-        iframe.contentWindow.postMessage(
-          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
-          'https://www.youtube.com',
-        );
-        setIsPlayerPlaying(true);
+        if (iframe?.contentWindow) {
+          iframe.contentWindow.postMessage(
+            JSON.stringify({ event: 'command', func: 'seekTo', args: [0, true] }),
+            'https://www.youtube.com',
+          );
+          iframe.contentWindow.postMessage(
+            JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+            'https://www.youtube.com',
+          );
+          setIsPlayerPlaying(true);
+        }
+      } else {
+        // Re-set the same track to force remount of audio element
+        setCurrentTrack({ ...currentTrack });
       }
       return;
     }
 
-    const idx = queue.findIndex((v) => v.id === currentVideo.id);
-    let next: VideoItem;
+    const idx = queue.findIndex((t) => t.id === currentTrack.id);
+    let next: MusicTrack;
 
     if (shuffle && queue.length > 1) {
-      const candidates = queue.filter((v) => v.id !== currentVideo.id);
+      const candidates = queue.filter((t) => t.id !== currentTrack.id);
       next = candidates[Math.floor(Math.random() * candidates.length)];
     } else {
-      next = queue[idx + 1] ?? queue[0]; // wrap around
+      next = queue[idx + 1] ?? queue[0];
     }
 
-    setCurrentVideo(next);
+    setCurrentTrack(next);
     setIsPlayerPlaying(true);
-  }, [currentVideo, getCurrentQueue, loop, shuffle]);
+  }, [currentTrack, getCurrentQueue, loop, shuffle]);
 
-  const playPreviousVideo = useCallback(() => {
+  const playPreviousTrack = useCallback(() => {
     const queue = getCurrentQueue();
-    if (!currentVideo || queue.length === 0) return;
-    const idx = queue.findIndex((v) => v.id === currentVideo.id);
+    if (!currentTrack || queue.length === 0) return;
+    const idx = queue.findIndex((t) => t.id === currentTrack.id);
 
     if (shuffle && queue.length > 1) {
-      const candidates = queue.filter((v) => v.id !== currentVideo.id);
-      const previous =
-        candidates[Math.floor(Math.random() * candidates.length)];
-      setCurrentVideo(previous);
+      const candidates = queue.filter((t) => t.id !== currentTrack.id);
+      setCurrentTrack(candidates[Math.floor(Math.random() * candidates.length)]);
       setIsPlayerPlaying(true);
       return;
     }
 
-    const previous = queue[idx - 1] ?? queue[queue.length - 1];
-    setCurrentVideo(previous);
+    setCurrentTrack(queue[idx - 1] ?? queue[queue.length - 1]);
     setIsPlayerPlaying(true);
-  }, [currentVideo, getCurrentQueue, shuffle]);
+  }, [currentTrack, getCurrentQueue, shuffle]);
 
-  const handleVideoSelect = (video: VideoItem) => {
-    setCurrentVideo(video);
+  const handleTrackSelect = (track: MusicTrack) => {
+    setCurrentTrack(track);
     setIsPlayerPlaying(true);
   };
 
   // ── Playlist helpers ─────────────────────────────────────────────────────────
-  const addToPlaylist = useCallback((video: VideoItem) => {
+  const addToPlaylist = useCallback((track: MusicTrack) => {
     setPlaylist((prev) => {
-      if (prev.some((v) => v.id === video.id)) return prev;
-      return [...prev, video];
+      if (prev.some((t) => t.id === track.id)) return prev;
+      return [...prev, track];
     });
   }, []);
 
   const removeFromPlaylist = useCallback((id: string) => {
-    setPlaylist((prev) => prev.filter((v) => v.id !== id));
+    setPlaylist((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const clearPlaylist = useCallback(() => {
-    setPlaylist([]);
-  }, []);
+  const clearPlaylist = useCallback(() => setPlaylist([]), []);
 
-  // ── Keyboard shortcut: Space = toggle play/pause via postMessage ─────────────
+  // ── Keyboard shortcut: Space = toggle play/pause ──────────────────────────
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      // Avoid interfering with text input
       if (
         document.activeElement?.tagName === 'INPUT' ||
         document.activeElement?.tagName === 'TEXTAREA'
@@ -168,22 +166,28 @@ export default function HomePage() {
 
       if (e.code === 'Space') {
         e.preventDefault();
-        // Toggle play/pause via YouTube iframe postMessage
-        const iframe = document.querySelector<HTMLIFrameElement>(
-          "iframe[src*='youtube.com']",
-        );
-        if (!iframe?.contentWindow) return;
-        const command = isPlayerPlaying ? 'pauseVideo' : 'playVideo';
-        iframe.contentWindow.postMessage(
-          JSON.stringify({ event: 'command', func: command, args: [] }),
-          'https://www.youtube.com',
-        );
-        setIsPlayerPlaying((prev) => !prev);
+        if (currentTrack?.source === 'youtube') {
+          const iframe = document.querySelector<HTMLIFrameElement>(
+            "iframe[src*='youtube.com']",
+          );
+          if (!iframe?.contentWindow) return;
+          const cmd = isPlayerPlaying ? 'pauseVideo' : 'playVideo';
+          iframe.contentWindow.postMessage(
+            JSON.stringify({ event: 'command', func: cmd, args: [] }),
+            'https://www.youtube.com',
+          );
+          setIsPlayerPlaying((prev) => !prev);
+        } else {
+          const audio = document.querySelector<HTMLAudioElement>('audio');
+          if (!audio) return;
+          if (audio.paused) audio.play().catch(() => null);
+          else audio.pause();
+        }
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [isPlayerPlaying]);
+  }, [isPlayerPlaying, currentTrack]);
 
   return (
     <div className="min-h-screen bg-[#0f0f0f] text-gray-100">
@@ -191,23 +195,14 @@ export default function HomePage() {
       <header className="border-b border-gray-800 px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3">
-            {/* Logo */}
             <div className="w-8 h-8 bg-red-600 rounded-md flex items-center justify-center shrink-0">
-              <svg
-                className="w-4 h-4 text-white"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
+              <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M12 3v10.55A4 4 0 1014 17V7h4V3h-6z" />
               </svg>
             </div>
             <h1 className="text-lg font-bold tracking-tight">TrackConsole</h1>
           </div>
-
-          {/* Search bar */}
           <SearchBar onSearch={handleSearch} isLoading={isLoading} />
-
-          {/* Spacer for alignment */}
           <div className="w-8 hidden md:block" />
         </div>
       </header>
@@ -218,26 +213,16 @@ export default function HomePage() {
         <section className="lg:col-span-2 space-y-4">
           {/* Tabs */}
           <div className="flex items-center gap-1 border-b border-gray-800 pb-1">
-            <TabButton
-              active={tab === 'results'}
-              onClick={() => setTab('results')}
-            >
+            <TabButton active={tab === 'results'} onClick={() => setTab('results')}>
               Results
-              {videos.length > 0 && (
-                <span className="ml-1 text-xs text-gray-500">
-                  ({videos.length})
-                </span>
+              {tracks.length > 0 && (
+                <span className="ml-1 text-xs text-gray-500">({tracks.length})</span>
               )}
             </TabButton>
-            <TabButton
-              active={tab === 'playlist'}
-              onClick={() => setTab('playlist')}
-            >
+            <TabButton active={tab === 'playlist'} onClick={() => setTab('playlist')}>
               Playlist
               {playlist.length > 0 && (
-                <span className="ml-1 text-xs text-red-500">
-                  ({playlist.length})
-                </span>
+                <span className="ml-1 text-xs text-red-500">({playlist.length})</span>
               )}
             </TabButton>
           </div>
@@ -245,18 +230,9 @@ export default function HomePage() {
           {/* Error message */}
           {error && tab === 'results' && (
             <div className="flex items-center gap-2 bg-red-900/20 border border-red-700/30 text-red-400 text-sm px-4 py-3 rounded-lg">
-              <svg
-                className="w-4 h-4 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
               {error}
             </div>
@@ -267,11 +243,11 @@ export default function HomePage() {
             isLoading ? (
               <LoadingSkeletons />
             ) : (
-              <VideoList
-                videos={videos}
-                currentId={currentVideo?.id ?? null}
+              <TrackList
+                tracks={tracks}
+                currentId={currentTrack?.id ?? null}
                 playlist={playlist}
-                onSelect={handleVideoSelect}
+                onSelect={handleTrackSelect}
                 onAddToPlaylist={addToPlaylist}
                 onRemoveFromPlaylist={removeFromPlaylist}
               />
@@ -279,8 +255,8 @@ export default function HomePage() {
           ) : (
             <Playlist
               playlist={playlist}
-              currentId={currentVideo?.id ?? null}
-              onSelect={handleVideoSelect}
+              currentId={currentTrack?.id ?? null}
+              onSelect={handleTrackSelect}
               onRemove={removeFromPlaylist}
               onClear={clearPlaylist}
             />
@@ -293,16 +269,16 @@ export default function HomePage() {
             <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-4">
               Now Playing
             </h2>
-            <Player
-              video={currentVideo}
-              onEnded={playNextVideo}
-              onError={playNextVideo}
+            <AudioPlayer
+              track={currentTrack}
+              onEnded={playNextTrack}
+              onError={playNextTrack}
               onPlayStateChange={setIsPlayerPlaying}
               volume={volume}
             />
           </div>
 
-          {currentVideo && (
+          {currentTrack && (
             <div className="bg-[#1a1a1a] border border-gray-800 rounded-xl p-4 space-y-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
                 Controls
@@ -310,13 +286,13 @@ export default function HomePage() {
 
               <div className="flex items-center justify-between gap-2">
                 <button
-                  onClick={playPreviousVideo}
+                  onClick={playPreviousTrack}
                   className="px-3 py-1.5 text-xs rounded bg-gray-800 text-gray-300 hover:bg-gray-700"
                 >
                   Prev
                 </button>
                 <button
-                  onClick={playNextVideo}
+                  onClick={playNextTrack}
                   className="px-3 py-1.5 text-xs rounded bg-gray-800 text-gray-300 hover:bg-gray-700"
                 >
                   Next
@@ -362,8 +338,7 @@ export default function HomePage() {
             </div>
           )}
 
-          {/* Keyboard shortcut hint */}
-          {currentVideo && (
+          {currentTrack && (
             <p className="text-xs text-gray-700 text-center">
               Press{' '}
               <kbd className="bg-gray-800 px-1 py-0.5 rounded text-gray-400">
@@ -419,3 +394,4 @@ function LoadingSkeletons() {
     </ul>
   );
 }
+

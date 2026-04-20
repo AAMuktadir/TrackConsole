@@ -1,12 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import type { VideoItem } from "@/lib/youtube";
+import type { MusicTrack } from "@/lib/providers/types";
+import { SOURCE_LABELS } from "@/lib/providers/labels";
 
 interface PlaylistProps {
-  playlist: VideoItem[];
+  playlist: MusicTrack[];
   currentId: string | null;
-  onSelect: (video: VideoItem) => void;
+  onSelect: (track: MusicTrack) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
 }
@@ -42,23 +43,24 @@ export default function Playlist({
       </div>
 
       <ul className="space-y-1">
-        {playlist.map((video) => {
-          const isActive = video.id === currentId;
+        {playlist.map((track) => {
+          const isActive = track.id === currentId;
+          const sourceLabel = SOURCE_LABELS[track.source] ?? track.source;
           return (
-            <li key={video.id}>
+            <li key={track.id}>
               <div
                 className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer group transition-colors ${
                   isActive
                     ? "bg-red-900/30 border border-red-700/40"
                     : "hover:bg-gray-800/60"
                 }`}
-                onClick={() => onSelect(video)}
+                onClick={() => onSelect(track)}
               >
                 {/* Thumbnail */}
                 <div className="relative w-10 h-7 rounded overflow-hidden shrink-0">
                   <Image
-                    src={video.thumbnail}
-                    alt={video.title}
+                    src={track.thumbnail}
+                    alt={track.title}
                     fill
                     sizes="40px"
                     className="object-cover"
@@ -73,10 +75,11 @@ export default function Playlist({
                       isActive ? "text-red-400" : "text-gray-200"
                     }`}
                   >
-                    {video.title}
+                    {track.title}
                   </p>
                   <p className="text-xs text-gray-600 truncate">
-                    {video.channelTitle}
+                    {track.artist}
+                    <span className="ml-1 opacity-60">· {sourceLabel}</span>
                   </p>
                 </div>
 
@@ -84,7 +87,7 @@ export default function Playlist({
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    onRemove(video.id);
+                    onRemove(track.id);
                   }}
                   title="Remove from playlist"
                   className="shrink-0 text-gray-700 hover:text-red-400 text-xs transition-colors px-1"
