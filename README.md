@@ -1,200 +1,346 @@
 # TrackConsole
 
-TrackConsole is a lightweight, office-safe music search and playback app built with Next.js App Router. It uses YouTube Data API v3 for discovery and YouTube iframe embeds for playback.
+A lightweight music search and playback application built with Next.js and TypeScript using the official YouTube Data API.
 
-## Why This Exists
+TrackConsole provides a clean, dashboard-style interface for searching music, playing videos through YouTube's embedded player, managing playlists, and keeping track of recent searches.
 
-TrackConsole provides a minimal listening experience (Spotify-like flow) while staying compliant with YouTube platform rules:
+🌐 **Live Demo:** https://track-console.vercel.app/  
+💻 **GitHub:** https://github.com/AAMuktadir/TrackConsole
 
-- Search through official YouTube Data API v3
-- Play using official iframe embeds only
-- No scraping, no download, no restreaming
+---
+
+## Overview
+
+TrackConsole is a personal project focused on API integration, media search, frontend state management, and persistent browser-side user preferences.
+
+The application communicates with the YouTube Data API through server-side Next.js routes, allowing users to search for tracks while keeping the API key outside the client bundle.
+
+Playback uses YouTube's official embedded player rather than downloading or directly serving media content.
+
+---
+
+## Features
+
+### Music Search
+
+Search for music and videos using the YouTube Data API.
+
+The application retrieves relevant search results and displays them through a focused listening interface.
+
+### YouTube Playback
+
+Selected results can be played directly through YouTube's official iframe player.
+
+This keeps playback integrated into the application while relying on YouTube's supported playback mechanism.
+
+### Playlist Management
+
+Users can create and maintain a lightweight local playlist experience.
+
+Playlist data is stored in the browser so it can remain available between sessions.
+
+### Recent Searches
+
+TrackConsole keeps a history of recent searches for easier navigation back to previously searched music.
+
+Recent search information is persisted locally in the browser.
+
+### Persistent Local State
+
+Browser `localStorage` is used for data such as:
+
+- Playlists
+- Recent search history
+- User-specific client-side state
+
+This allows useful application state to remain available after page refreshes.
+
+### Responsive Interface
+
+The interface is designed to work across desktop and smaller screen sizes while maintaining a compact dashboard-style layout.
+
+---
 
 ## Tech Stack
 
-- Next.js (App Router)
+### Frontend
+
+- Next.js
+- React
 - TypeScript
 - Tailwind CSS
-- React hooks
-- localStorage (no database)
 
-## Requirements Tracker
+### API
 
-Full requirements, features, and implementation checklist are tracked in:
+- YouTube Data API v3
 
-- `docs/PROJECT_REQUIREMENTS.md`
+### Browser APIs
 
-Use that file as the source of truth while building.
+- localStorage
 
-## Current App Flow
+### Deployment
 
-1. User types a query in `SearchBar`.
-2. Client requests `/api/search?q=...`.
-3. Server route uses `YT_API_KEY` to call YouTube Data API v3.
-4. Response is normalized in `lib/youtube.ts`.
-5. UI renders results in `VideoList`.
-6. Selected video plays in `Player` via iframe.
-7. Playlist and recent searches persist in localStorage.
+- Vercel
 
-## Project Structure
+---
+
+## Application Flow
+
+A simplified search and playback flow:
 
 ```text
-app/
-	page.tsx
-	api/search/route.ts
-components/
-	SearchBar.tsx
-	VideoList.tsx
-	Player.tsx
-	Playlist.tsx
-lib/
-	youtube.ts
-docs/
-	PROJECT_REQUIREMENTS.md
+User Search
+    ↓
+TrackConsole UI
+    ↓
+Next.js Server Route
+    ↓
+YouTube Data API v3
+    ↓
+Search Results
+    ↓
+User Selects Track
+    ↓
+YouTube iframe Player
 ```
 
-## Prerequisites
+This approach keeps API communication separate from the main client interface.
 
-- Node.js 20+
-- Yarn 1.x or Yarn Berry
-- A Google Cloud project with YouTube Data API v3 enabled
+---
 
-## Environment Variables
+## API Integration
 
-This app requires one server-side key:
+TrackConsole uses the official **YouTube Data API v3** for search functionality.
 
-```env
-YT_API_KEY=your_youtube_api_key_here
+Instead of exposing the YouTube API key directly in client-side code, requests are handled through server-side Next.js functionality.
+
+Simplified flow:
+
+```text
+Browser
+   ↓
+Next.js Server Route
+   ↓
+YouTube Data API
+   ↓
+Normalized Response
+   ↓
+Browser UI
 ```
 
-Never expose this key in client-side variables.
+This keeps sensitive API configuration away from the client bundle.
 
-## How To Get `YT_API_KEY`
+---
 
-1. Open Google Cloud Console.
-2. Create/select a project.
-3. Enable **YouTube Data API v3** for the project.
-4. Go to **APIs & Services -> Credentials**.
-5. Create **API key**.
-6. Restrict the key:
-   - API restriction: YouTube Data API v3
-   - Application restriction: server IP (prod) or temporary unrestricted/local policy during development
-7. Copy key into `.env.local`:
+## Playback
 
-```env
-YT_API_KEY=AIza...
+Playback uses YouTube's official embedded player.
+
+```text
+Search Result
+    ↓
+YouTube Video ID
+    ↓
+Embedded YouTube Player
 ```
 
-8. Restart dev server after env changes.
+TrackConsole does not download or independently host YouTube audio or video content.
 
-## Local Setup (Yarn)
+---
 
-1. Install dependencies:
+## Local Persistence
+
+The application uses browser storage to preserve useful client-side data.
+
+Examples include:
+
+```text
+Playlist
+Recent Searches
+```
+
+Using `localStorage` keeps the application lightweight without requiring a separate database for personal listening state.
+
+---
+
+## Interesting Technical Implementation
+
+### Server-Side API Key Handling
+
+YouTube API requests are routed through the application server rather than exposing credentials directly in frontend code.
+
+This provides a cleaner separation between:
+
+- Client interface
+- API configuration
+- External service communication
+
+### Search-to-Playback Workflow
+
+The interface connects API search results directly to the embedded player.
+
+The basic interaction is:
+
+```text
+Search
+→ Select Result
+→ Load Video
+→ Play
+```
+
+### Persistent Playlists
+
+Playlist information is stored locally so users can maintain a simple collection without requiring an account or remote database.
+
+### Recent Search History
+
+Recent searches are stored locally and can be reused across sessions.
+
+This provides lightweight persistence without introducing unnecessary backend complexity.
+
+---
+
+## Getting Started
+
+### Clone the Repository
 
 ```bash
-yarn install
+git clone https://github.com/AAMuktadir/TrackConsole.git
+cd TrackConsole
 ```
 
-2. Create env file:
+### Install Dependencies
 
 ```bash
-# PowerShell (Windows)
-Copy-Item .env.example .env.local
-
-# Bash
-cp .env.example .env.local
+npm install
 ```
 
-3. Add your real key to `.env.local`.
+### Configure Environment Variables
 
-4. Run dev server:
+The application requires access to the YouTube Data API.
+
+Create the appropriate local environment file and provide your YouTube API key using the environment variable expected by the current application code.
+
+Do not commit API credentials to the repository.
+
+### Start Development Server
 
 ```bash
-yarn dev
+npm run dev
 ```
 
-5. Open:
+Open:
 
 ```text
 http://localhost:3000
 ```
 
-## Scripts
+---
+
+## Build
 
 ```bash
-yarn dev
-yarn build
-yarn start
-yarn lint
+npm run build
+npm start
 ```
 
-## API Behavior
+---
 
-Endpoint:
+## YouTube API Setup
 
-- `GET /api/search?q=QUERY`
+To run the project locally, you will need access to the **YouTube Data API v3**.
 
-Server route behavior:
+Typical setup involves:
 
-- Reads `YT_API_KEY` on server only
-- Calls `https://www.googleapis.com/youtube/v3/search`
-- Normalizes result items for UI consumption
-- Returns friendly error messages for:
-  - Missing query
-  - Missing API key
-  - Upstream API failure
-  - Quota exhaustion (403 from YouTube)
+1. Creating or selecting a Google Cloud project
+2. Enabling the YouTube Data API v3
+3. Creating API credentials
+4. Adding the API key to the application's local environment configuration
 
-## Product Features (Target)
+The API key should remain server-side and should not be committed to Git.
 
-- Search music videos
-- Music-optimized query enhancement
-- Filter obvious non-music results
-- Play selected result in iframe
-- Skip blocked/non-embeddable videos
-- Autoplay next track when current ends
-- Local playlist add/remove/persist
-- Recent search history (last 5)
-- Dark responsive dashboard-like UI
+---
 
-## Deployment (Vercel)
+## Deployment
 
-1. Import repository into Vercel.
-2. Add env variable in Vercel project settings:
-   - `YT_API_KEY`
-3. Deploy.
+TrackConsole is deployed on Vercel.
 
-Notes:
+🌐 https://track-console.vercel.app/
 
-- App Router API route is serverless compatible.
-- Keep key restricted and rotate if leaked.
+Environment variables required by the YouTube API integration should be configured through the deployment environment rather than stored in source control.
 
-## Troubleshooting
+---
 
-### "Server configuration error"
+## Project Status
 
-`YT_API_KEY` is missing or not loaded. Confirm `.env.local` and restart dev server.
+**Active / Personal Project**
 
-### Quota exceeded errors
+TrackConsole demonstrates practical integration with an external media API while keeping the application intentionally lightweight.
 
-YouTube Data API uses quota units (search requests are expensive). Reduce request frequency and check quota in Google Cloud Console.
+---
 
-### No results found
+## Future Improvements
 
-Try broader terms, remove extra words, or search for artist + track name.
+Potential improvements include:
 
-### Video does not play
+- Expand playlist management
+- Add additional playback controls
+- Improve search filtering
+- Improve mobile listening experience
+- Add stronger error handling for API failures
+- Improve loading and empty states
+- Add automated testing
+- Add additional user preferences
+- Improve accessibility and keyboard navigation
 
-Some videos cannot be embedded by owner policy; app should skip to next available item.
+---
 
-## Compliance Notes
+## What I Learned
 
-TrackConsole is designed to remain within YouTube API terms by:
+This project provided practical experience with:
 
-- Using Data API v3 for discovery
-- Using iframe embeds for playback
-- Avoiding media extraction, storage, or restreaming
+- External REST API integration
+- YouTube Data API v3
+- Next.js server-side API handling
+- TypeScript
+- Media search workflows
+- Embedded media playback
+- Browser persistence with localStorage
+- Frontend state management
+- Vercel deployment
 
-## Status
+---
 
-Initial project scaffold is in place. See `docs/PROJECT_REQUIREMENTS.md` for the implementation checklist and delivery phases.
+## About Me
+
+I'm **Abdullah Al Muktadir**, a Full Stack Developer with 4+ years of experience building enterprise applications, internal business systems, e-commerce platforms, and modern web applications.
+
+My primary areas of work include:
+
+- Next.js
+- React
+- TypeScript
+- Node.js
+- REST APIs
+- PostgreSQL
+- AWS
+- Docker
+- Linux
+- CI/CD
+
+---
+
+## Connect
+
+- **Portfolio:** https://muktadir.netlify.app
+- **LinkedIn:** https://linkedin.com/in/aa-muktadir
+- **GitHub:** https://github.com/AAMuktadir
+- **Email:** muktadir.96@gmail.com
+
+---
+
+## Usage
+
+This project is intended for personal development, learning, and demonstration purposes.
+
+YouTube search and playback functionality relies on Google's YouTube services and should be used in accordance with the applicable YouTube and Google API terms.
